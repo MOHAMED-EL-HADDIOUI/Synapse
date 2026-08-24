@@ -1,0 +1,57 @@
+# =============================================================================
+# Synapse default configuration.
+# Override any value with env vars: SYNAPSE_<SECTION>__<FIELD>  (see .env.example)
+# =============================================================================
+
+llm:
+  # mock | openai-compatible  (vLLM / SGLang / Ollama / LM Studio all speak OpenAI API)
+  provider: mock
+  base_url: http://localhost:8000/v1
+  model: meta-llama/Meta-Llama-3-8B-Instruct
+  api_key: EMPTY            # vLLM ignores the key; set a real one for hosted endpoints
+  temperature: 0.3
+  max_tokens: 1400
+  request_timeout: 120.0    # seconds
+  max_retries: 3
+
+embeddings:
+  # openai-compatible (vLLM `--task embed` / Ollama / OpenAI) | hash (offline fallback)
+  provider: hash
+  model: thenlper/gte-large
+  dim: 384                  # hash embedder output size; gte-large uses 1024
+  batch_size: 64
+
+neo4j:
+  uri: bolt://localhost:7687
+  username: neo4j
+  password: synapse-password
+  database: neo4j
+
+qdrant:
+  url: http://localhost:6333
+  api_key: ""
+  collection: synapse_chunks
+  local_mode: false          # true -> in-process Qdrant (no server); used by `synapse demo`
+
+kafka:
+  bootstrap_servers: localhost:9092
+  topic_raw: raw_papers
+  topic_cleaned: cleaned_papers
+  group_id: synapse-ontologist
+  poll_timeout_seconds: 5.0
+  spool_dir: data/spool      # JSONL fallback when Kafka is not running
+
+ingestion:
+  mailto: you@example.edu    # required by arXiv/PubMed/OpenAlex etiquette
+  rate_limit_rps: 1.0
+  page_size: 50
+  max_records: 200
+
+discovery:
+  accept_threshold: 7.0      # Skeptic score >= threshold finalizes the hypothesis
+  max_iterations: 4          # hard stop for the Synthesizer<->Skeptic loop
+  bridge_limit: 8            # structural-hole candidates fetched per iteration
+  evidence_top_k: 4          # vector-search hits per entity
+
+logging:
+  level: INFO                # DEBUG | INFO | WARNING | ERROR

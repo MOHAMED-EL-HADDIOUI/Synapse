@@ -1,0 +1,15 @@
+# Core runtime dependencies (mirrors [project].dependencies in pyproject.toml).
+# Heavy/optional stacks are extras — install via:
+#   pip install -e ".[streaming]"   Kafka producer/consumer
+#   pip install -e ".[bigdata]"     PySpark bulk PDF ETL
+#   pip install -e ".[vlm]"         chart/figure extraction (PyMuPDF rendering)
+#   pip install -e ".[airflow]"     run DAGs with Apache Airflow
+#   pip install -e ".[dev]"         pytest / ruff / mypy / pre-commit
+langgraph>=0.2.60
+openai>=1.45
+neo4j>=5.23
+qdrant-client>=1.11
+httpx>=0.27
+tenacity>=8.5
+PyYAML>=6.0
+pypdf>=4.3

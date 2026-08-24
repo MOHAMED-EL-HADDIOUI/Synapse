@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.git/
+.env
+.env.*
+!.env.example
+data/
+lake/
+reports/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.ipynb_checkpoints/

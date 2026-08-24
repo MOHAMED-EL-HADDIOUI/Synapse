@@ -1,0 +1,11 @@
+{
+  "root": "src",
+  "modules": {
+    "config":    { "prefix": "src.config",    "may_import": [] },
+    "models":    { "prefix": "src.models",    "may_import": ["config"] },
+    "graph":     { "prefix": "src.graph",     "may_import": ["config", "models"] },
+    "ingestion": { "prefix": "src.ingestion", "may_import": ["config", "models"] },
+    "agents":    { "prefix": "src.agents",    "may_import": ["config", "graph", "models"] },
+    "cli":       { "prefix": "src.cli",       "may_import": ["config", "models", "graph", "ingestion", "agents"] }
+  }
+}
