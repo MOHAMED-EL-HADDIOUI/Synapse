@@ -413,6 +413,21 @@ def test_build_workflow_default_wiring_compiles_offline():
     assert app is not None  # Neo4j driver constructs lazily; no server I/O anywhere
 
 
+def test_build_workflow_honors_injected_settings(monkeypatch):
+    # `settings = settings or get_settings()` must short-circuit: an injected
+    # Settings object may never be silently replaced by the global config.
+    from src.agents import workflow as workflow_module
+
+    def _no_global_lookup():
+        raise AssertionError("get_settings() called despite injected settings")
+
+    monkeypatch.setattr(workflow_module, "get_settings", _no_global_lookup)
+    settings = _settings_with(threshold=7.0, max_iterations=4)
+    settings.qdrant.local_mode = True
+    app = build_workflow(settings=settings)
+    assert app is not None
+
+
 def test_workflow_main_runs_and_saves_report(tmp_path, monkeypatch, capsys):
     from src.agents import workflow as workflow_module
 
