@@ -9,7 +9,14 @@ import pytest
 from src.agents.skeptic import SkepticAgent
 from src.agents.state import initial_state
 from src.agents.synthesizer import SynthesizerAgent
-from src.agents.workflow import build_workflow, format_report, set_threshold, should_continue
+from src.agents.workflow import (
+    build_workflow,
+    format_report,
+    format_report_json,
+    save_report,
+    set_threshold,
+    should_continue,
+)
 from src.models.vllm_client import MockLLM
 
 # --------------------------------------------------------------------------- #
@@ -625,3 +632,57 @@ def test_format_report_renders_populated_contradictions_and_bridges():
     assert "- alzheimer ~~~ curcumin (via: inflammation)" in report
     assert "- none flagged" not in report
     assert "- (graph too sparse; evidence-only synthesis)" not in report
+
+
+def test_format_report_json_roundtrips_populated_state():
+    state = {
+        "research_goal": "g",
+        "review_score": 8.0,
+        "iteration": 2,
+        "status": "accepted",
+        "hypothesis": "H body",
+        "hypothesis_json": {"title": "Bridged"},
+        "causal_chain": ["a", "b"],
+        "cited_entities": ["copper"],
+        "critique": "sound",
+        "contradictions": [{"severity": "high", "claim": "A causes B"}],
+        "bridge_candidates": ["- alzheimer ~~~ curcumin"],
+        "history": [{"agent": "skeptic", "iteration": 2}],
+    }
+    payload = json.loads(format_report_json(state, elapsed_seconds=2.5))
+    assert payload["research_goal"] == "g"
+    assert payload["review_score"] == 8.0
+    assert payload["iteration"] == 2
+    assert payload["status"] == "accepted"
+    assert payload["elapsed_seconds"] == 2.5
+    assert payload["hypothesis"] == "H body"
+    assert payload["hypothesis_json"] == {"title": "Bridged"}
+    assert payload["causal_chain"] == ["a", "b"]
+    assert payload["cited_entities"] == ["copper"]
+    assert payload["critique"] == "sound"
+    assert payload["contradictions"] == [{"severity": "high", "claim": "A causes B"}]
+    assert payload["bridge_candidates"] == ["- alzheimer ~~~ curcumin"]
+    assert payload["history"] == [{"agent": "skeptic", "iteration": 2}]
+    assert "null" not in json.dumps(payload)
+
+
+def test_format_report_json_defaults_on_sparse_state():
+    payload = json.loads(format_report_json({}, elapsed_seconds=0.25))
+    for key in ("causal_chain", "cited_entities", "contradictions", "bridge_candidates", "history"):
+        assert payload[key] == []
+    for key in ("research_goal", "status", "hypothesis", "critique"):
+        assert payload[key] == ""
+    assert payload["hypothesis_json"] == {}
+    assert payload["review_score"] == 0.0
+    assert payload["iteration"] == 0
+
+
+def test_save_report_writes_json_or_markdown(tmp_path):
+    state = {"research_goal": "g", "contradictions": [{"claim": "x"}]}
+    json_path = save_report(state, 1.0, tmp_path / "r", as_json=True)
+    assert json_path.suffix == ".json"
+    assert json.loads(json_path.read_text(encoding="utf-8"))["contradictions"] == [{"claim": "x"}]
+
+    md_path = save_report(state, 1.0, tmp_path / "r")
+    assert md_path.suffix == ".md"
+    assert "### Contradiction flags" in md_path.read_text(encoding="utf-8")

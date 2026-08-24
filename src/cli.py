@@ -123,7 +123,7 @@ def cmd_discover(args: argparse.Namespace) -> int:
     elapsed = time.monotonic() - started
 
     _print_trace(final_state)
-    report_path = save_report(final_state, elapsed, Path("reports"))
+    report_path = save_report(final_state, elapsed, Path("reports"), as_json=args.json)
     print(f"Final score {final_state.get('review_score', 0.0):.1f}/10 | report: {report_path}")
     return 0
 
@@ -299,6 +299,9 @@ def build_parser() -> argparse.ArgumentParser:
     discover = subparsers.add_parser("discover", help="run the swarm on live stores")
     discover.add_argument("--goal", required=True)
     discover.add_argument("--max-iterations", type=int, default=None)
+    discover.add_argument(
+        "--json", action="store_true", help="write the report as machine-readable JSON"
+    )
     discover.set_defaults(func=cmd_discover)
 
     status = subparsers.add_parser("status", help="check Neo4j / Qdrant / LLM connectivity")

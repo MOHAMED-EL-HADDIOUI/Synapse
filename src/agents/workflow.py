@@ -201,11 +201,40 @@ def format_report(final_state: AgentState, elapsed_seconds: float) -> str:
     return "\n".join(lines)
 
 
-def save_report(final_state: AgentState, elapsed_seconds: float, report_dir: Path) -> Path:
+def _state_value(final_state: AgentState, key: str, default):
+    """State field tolerating None/missing so JSON never emits null."""
+    return final_state.get(key) or default
+
+
+def format_report_json(final_state: AgentState, elapsed_seconds: float) -> str:
+    """Machine-readable sibling of :func:`format_report` (stable key set)."""
+    payload = {
+        "research_goal": _state_value(final_state, "research_goal", ""),
+        "status": _state_value(final_state, "status", ""),
+        "review_score": float(final_state.get("review_score", 0.0)),
+        "iteration": int(final_state.get("iteration", 0)),
+        "elapsed_seconds": round(elapsed_seconds, 3),
+        "hypothesis": _state_value(final_state, "hypothesis", ""),
+        "hypothesis_json": _state_value(final_state, "hypothesis_json", {}),
+        "causal_chain": list(_state_value(final_state, "causal_chain", [])),
+        "cited_entities": list(_state_value(final_state, "cited_entities", [])),
+        "critique": _state_value(final_state, "critique", ""),
+        "contradictions": list(_state_value(final_state, "contradictions", [])),
+        "bridge_candidates": list(_state_value(final_state, "bridge_candidates", [])),
+        "history": list(_state_value(final_state, "history", [])),
+    }
+    return json.dumps(payload, indent=2)
+
+
+def save_report(
+    final_state: AgentState, elapsed_seconds: float, report_dir: Path, *, as_json: bool = False
+) -> Path:
     report_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-    path = report_dir / f"discovery_{stamp}.md"
-    path.write_text(format_report(final_state, elapsed_seconds), encoding="utf-8")
+    renderer = format_report_json if as_json else format_report
+    extension = ".json" if as_json else ".md"
+    path = report_dir / f"discovery_{stamp}{extension}"
+    path.write_text(renderer(final_state, elapsed_seconds), encoding="utf-8")
     return path
 
 

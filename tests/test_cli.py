@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -358,3 +359,54 @@ def test_discover_reports_elapsed_from_monotonic_clock(tmp_path, monkeypatch, ca
 
     (report,) = list((tmp_path / "reports").glob("discovery_*.md"))
     assert "**Elapsed:** 3.8s" in report.read_text(encoding="utf-8")
+
+
+def test_discover_json_flag_writes_parseable_report(tmp_path, monkeypatch, capsys):
+    final_state = {
+        "research_goal": "cross-domain bridge",
+        "review_score": 8.0,
+        "iteration": 2,
+        "status": "accepted",
+        "hypothesis": "H body text",
+        "hypothesis_json": {"title": "Bridged"},
+        "causal_chain": ["a", "b"],
+        "cited_entities": ["copper"],
+        "critique": "sound",
+        "contradictions": [{"severity": "high", "claim": "A causes B"}],
+        "bridge_candidates": [
+            "- alzheimer ~~~ curcumin (via: inflammation)",
+            "- graphene ~~~ drug-delivery (via: surface area)",
+        ],
+        "history": [
+            {"agent": "synthesizer", "iteration": 1},
+            {"agent": "skeptic", "iteration": 2},
+        ],
+    }
+
+    class FakeApp:
+        def invoke(self, state):
+            return final_state
+
+    ticks = iter([100.0, 101.5])
+    monkeypatch.setattr(cli.time, "monotonic", lambda: next(ticks))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("src.agents.workflow.build_workflow", lambda settings=None: FakeApp())
+
+    assert cli.main(["discover", "--goal", "cross-domain bridge", "--json"]) == 0
+
+    out = capsys.readouterr().out
+    assert "discovery_" in out and ".json" in out
+
+    (json_report,) = list((tmp_path / "reports").glob("discovery_*.json"))
+    assert not list((tmp_path / "reports").glob("discovery_*.md"))
+
+    payload = json.loads(json_report.read_text(encoding="utf-8"))
+    assert payload["research_goal"] == "cross-domain bridge"
+    assert payload["review_score"] == 8.0
+    assert payload["status"] == "accepted"
+    assert payload["iteration"] == 2
+    assert payload["elapsed_seconds"] == 1.5
+    assert payload["hypothesis_json"] == {"title": "Bridged"}
+    assert payload["contradictions"] == [{"severity": "high", "claim": "A causes B"}]
+    assert len(payload["bridge_candidates"]) == 2
+    assert len(payload["history"]) == 2
