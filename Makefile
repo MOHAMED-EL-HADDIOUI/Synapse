@@ -64,9 +64,13 @@ gates: gates-crap gates-mutation gates-deps ## Run all three quality gauntlet ga
 
 lint: ## Ruff lint + format check + mypy
 	$(VENV)ruff check . && $(VENV)ruff format --check . && $(VENV)mypy src
+	# .claude is excluded from repo-wide discovery, but its gate scripts are
+	# tracked AND executed by gates-crap/gates-deps — pass them explicitly.
+	$(VENV)ruff check $(GAUNTLET) && $(VENV)ruff format --check $(GAUNTLET)
 
 fmt: ## Auto-format
 	$(VENV)ruff check --fix . && $(VENV)ruff format .
+	$(VENV)ruff check --fix $(GAUNTLET) && $(VENV)ruff format $(GAUNTLET)
 
 ci: lint gates ## Everything CI runs (lint, types, tests, quality gates)
 

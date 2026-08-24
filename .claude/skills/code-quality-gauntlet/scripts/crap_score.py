@@ -23,6 +23,7 @@ Usage:
 
 Requires: pip install radon --break-system-packages
 """
+
 import argparse
 import json
 import sys
@@ -78,7 +79,7 @@ def function_coverage_pct(covered_lines, start, end):
 
 
 def crap(complexity, coverage_pct):
-    return (complexity ** 2) * ((1 - coverage_pct / 100) ** 3) + complexity
+    return (complexity**2) * ((1 - coverage_pct / 100) ** 3) + complexity
 
 
 def is_test_file(f):
@@ -116,50 +117,65 @@ def analyze(src_path, coverage_map, include_tests=False, per_function=None):
                     else 0.0
                 )
             score = crap(block.complexity, cov_pct)
-            results.append({
-                "file": str(f),
-                "function": block.name,
-                "line": block.lineno,
-                "complexity": block.complexity,
-                "coverage_pct": round(cov_pct, 1),
-                "crap": round(score, 1),
-            })
+            results.append(
+                {
+                    "file": str(f),
+                    "function": block.name,
+                    "line": block.lineno,
+                    "complexity": block.complexity,
+                    "coverage_pct": round(cov_pct, 1),
+                    "crap": round(score, 1),
+                }
+            )
     return sorted(results, key=lambda r: -r["crap"])
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("path", help="File or directory to analyze")
     p.add_argument("--coverage", help="Path to a `coverage json` report (optional but recommended)")
-    p.add_argument("--threshold", type=float, default=6.0,
-                    help="CRAP score above this is flagged. Uncle Bob's rule of thumb: "
-                         "~4 for human-written code, ~6-8 for agent-generated code you trust "
-                         "to have a real test loop behind it. Default: 6")
+    p.add_argument(
+        "--threshold",
+        type=float,
+        default=6.0,
+        help="CRAP score above this is flagged. Uncle Bob's rule of thumb: "
+        "~4 for human-written code, ~6-8 for agent-generated code you trust "
+        "to have a real test loop behind it. Default: 6",
+    )
     p.add_argument("--top", type=int, default=20, help="Show at most N worst offenders")
     p.add_argument("--include-tests", action="store_true", help="Also score test_*.py files")
     args = p.parse_args()
 
     coverage_map, per_function = load_coverage(args.coverage)
     if not coverage_map:
-        print("(no coverage data supplied — every function scored as 0% covered; "
-              "pass --coverage for a real signal)\n", file=sys.stderr)
+        print(
+            "(no coverage data supplied — every function scored as 0% covered; "
+            "pass --coverage for a real signal)\n",
+            file=sys.stderr,
+        )
 
     results = analyze(args.path, coverage_map, args.include_tests, per_function)
     offenders = [r for r in results if r["crap"] > args.threshold]
 
     print(f"{'CRAP':>7}  {'CC':>3}  {'COV%':>5}  FUNCTION (file:line)")
     print("-" * 70)
-    for r in results[:args.top]:
+    for r in results[: args.top]:
         flag = "!!" if r["crap"] > args.threshold else "  "
-        print(f"{flag}{r['crap']:>5.1f}  {r['complexity']:>3}  {r['coverage_pct']:>5.1f}  "
-              f"{r['function']} ({r['file']}:{r['line']})")
+        print(
+            f"{flag}{r['crap']:>5.1f}  {r['complexity']:>3}  {r['coverage_pct']:>5.1f}  "
+            f"{r['function']} ({r['file']}:{r['line']})"
+        )
 
     print(f"\n{len(offenders)} of {len(results)} functions exceed threshold {args.threshold}")
 
     if offenders:
-        print("\nTo bring these down: split the function, invert a conditional into an "
-              "early return, or extract branches into named helpers — then add tests until "
-              "coverage_pct rises and the score falls out of the red.")
+        print(
+            "\nTo bring these down: split the function, invert a conditional into an "
+            "early return, or extract branches into named helpers — then add tests until "
+            "coverage_pct rises and the score falls out of the red."
+        )
         sys.exit(1)
     sys.exit(0)
 

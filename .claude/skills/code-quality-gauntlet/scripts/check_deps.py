@@ -32,6 +32,7 @@ Example rules.json:
 Usage:
     python check_deps.py --rules rules.json
 """
+
 import argparse
 import ast
 import json
@@ -44,9 +45,10 @@ def module_for_prefix(import_name, modules):
     best_match, best_len = None, -1
     for name, cfg in modules.items():
         prefix = cfg["prefix"]
-        if import_name == prefix or import_name.startswith(prefix + "."):
-            if len(prefix) > best_len:
-                best_match, best_len = name, len(prefix)
+        if (import_name == prefix or import_name.startswith(prefix + ".")) and len(
+            prefix
+        ) > best_len:
+            best_match, best_len = name, len(prefix)
     return best_match
 
 
@@ -73,23 +75,38 @@ def check(rules):
         allowed = set(cfg.get("may_import", [])) | {mod_name}
         # find files that belong to this module by prefix path
         mod_path_guess = root / Path(cfg["prefix"].replace(".", "/"))
-        candidates = list(mod_path_guess.rglob("*.py")) if mod_path_guess.exists() else \
-            [f for f in root.rglob("*.py") if module_for_prefix(
-                f.relative_to(root).with_suffix("").as_posix().replace("/", "."), modules) == mod_name]
+        candidates = (
+            list(mod_path_guess.rglob("*.py"))
+            if mod_path_guess.exists()
+            else [
+                f
+                for f in root.rglob("*.py")
+                if module_for_prefix(
+                    f.relative_to(root).with_suffix("").as_posix().replace("/", "."), modules
+                )
+                == mod_name
+            ]
+        )
 
         for f in candidates:
             for imp in imports_in_file(f):
                 target_mod = module_for_prefix(imp, modules)
                 if target_mod and target_mod not in allowed:
-                    violations.append({
-                        "file": str(f), "from_module": mod_name,
-                        "imports": imp, "into_module": target_mod,
-                    })
+                    violations.append(
+                        {
+                            "file": str(f),
+                            "from_module": mod_name,
+                            "imports": imp,
+                            "into_module": target_mod,
+                        }
+                    )
     return violations
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--rules", required=True, help="Path to rules.json")
     args = p.parse_args()
 
@@ -103,11 +120,15 @@ def main():
     print(f"{len(violations)} dependency violation(s):\n")
     for v in violations:
         print(f"  {v['file']}")
-        print(f"    module '{v['from_module']}' imports '{v['imports']}' "
-              f"(module '{v['into_module']}') — not in its allow-list\n")
-    print("Fix by: inverting the dependency (have the lower layer define an interface the "
-          "higher layer implements), moving the shared code down into a module both can "
-          "depend on, or splitting the offending module.")
+        print(
+            f"    module '{v['from_module']}' imports '{v['imports']}' "
+            f"(module '{v['into_module']}') — not in its allow-list\n"
+        )
+    print(
+        "Fix by: inverting the dependency (have the lower layer define an interface the "
+        "higher layer implements), moving the shared code down into a module both can "
+        "depend on, or splitting the offending module."
+    )
     sys.exit(1)
 
 

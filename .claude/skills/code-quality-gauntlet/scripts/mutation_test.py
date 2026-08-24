@@ -23,6 +23,7 @@ Usage:
 Exit code is nonzero if any mutant survived — wire this into an agent loop:
 "keep adding/strengthening tests until this command exits 0".
 """
+
 import argparse
 import ast
 import copy
@@ -32,9 +33,12 @@ from pathlib import Path
 
 # operator -> mutated operator, grouped by AST node type
 CMP_FLIPS = {
-    ast.Eq: ast.NotEq, ast.NotEq: ast.Eq,
-    ast.Lt: ast.GtE, ast.GtE: ast.Lt,
-    ast.Gt: ast.LtE, ast.LtE: ast.Gt,
+    ast.Eq: ast.NotEq,
+    ast.NotEq: ast.Eq,
+    ast.Lt: ast.GtE,
+    ast.GtE: ast.Lt,
+    ast.Gt: ast.LtE,
+    ast.LtE: ast.Gt,
 }
 BOOL_FLIPS = {ast.And: ast.Or, ast.Or: ast.And}
 ARITH_FLIPS = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div, ast.Div: ast.Mult}
@@ -98,7 +102,9 @@ def find_sites(tree):
 
 def run_tests(test_cmd):
     try:
-        result = subprocess.run(test_cmd, shell=True, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(
+            test_cmd, shell=True, capture_output=True, text=True, timeout=120, check=False
+        )
     except subprocess.TimeoutExpired:
         # A mutant that hangs the suite can never let it pass: count it as
         # killed (and keep the sweep alive) instead of crashing the whole gate.
@@ -126,7 +132,11 @@ def mutate_file(path, test_cmd, verbose):
             passed = run_tests(test_cmd)
             status = "SURVIVED (tests still pass!)" if passed else "killed"
             if verbose:
-                print(f"  [{i+1}/{len(sites)}] {site[0]} mutation at line {site[1].lineno} -> {status}")
+                msg = (
+                    f"  [{i + 1}/{len(sites)}] {site[0]} mutation"
+                    f" at line {site[1].lineno} -> {status}"
+                )
+                print(msg)
             if passed:
                 survivors.append({"file": str(path), "line": site[1].lineno, "kind": site[0]})
     finally:
@@ -136,7 +146,9 @@ def mutate_file(path, test_cmd, verbose):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("path", help="File or directory of .py files to mutate")
     p.add_argument("--test-cmd", required=True, help='e.g. "pytest tests/ -x -q"')
     p.add_argument("--verbose", action="store_true")
@@ -157,8 +169,10 @@ def main():
         print(f"  {s['file']}:{s['line']}  ({s['kind']} operator flip went undetected)")
 
     if all_survivors:
-        print("\nEach survivor is a line where a test should exist but doesn't actually "
-              "verify behavior at that branch. Add or strengthen assertions there.")
+        print(
+            "\nEach survivor is a line where a test should exist but doesn't actually "
+            "verify behavior at that branch. Add or strengthen assertions there."
+        )
         sys.exit(1)
     print("\nNo survivors — every mutation was caught by the test suite.")
     sys.exit(0)

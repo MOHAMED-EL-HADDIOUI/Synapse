@@ -47,7 +47,9 @@ jobs:
 
   mutation-gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Full six-scope sweep reruns a test file per mutant; measured locally at
+    # roughly an hour under load, so give slow runners generous headroom.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 

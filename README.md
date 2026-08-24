@@ -156,7 +156,7 @@ src/
 │                    #   PDF extraction, PySpark ETL
 └── models/          # vLLM/OpenAI-compatible client, MockLLM, prompts, embedders
 dags/                # Airflow DAG (daily ingest → clean → build)
-tests/               # 62 hermetic tests (+ opt-in integration suite)
+tests/               # 189 hermetic tests (+ 2-test live integration suite)
 notebooks/           # GraphRAG playground
 ```
 

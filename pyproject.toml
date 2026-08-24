@@ -44,6 +44,8 @@ dependencies = [
 dev = [
   "pytest>=8.0",
   "pytest-cov>=5.0",
+  "coverage>=7.6", # gates-crap invokes `python -m coverage` directly; don't
+                   # rely on pytest-cov pulling it in transitively
   "ruff>=0.6",
   "mypy>=1.11",
   "pre-commit>=3.8",
