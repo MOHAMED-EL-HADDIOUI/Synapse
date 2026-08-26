@@ -156,6 +156,109 @@ def test_fetch_all_stamps_domain(monkeypatch: pytest.MonkeyPatch, settings: Sett
     assert records[0].domain == "alzheimers"
 
 
+def test_fetch_all_survives_one_dead_source(monkeypatch: pytest.MonkeyPatch, settings: Settings):
+    from src.ingestion import kafka_producer
+
+    def dead_source(query, max_records=100, mailto="", **_):
+        raise httpx.ConnectError("boom")
+
+    def live_source(query, max_records=100, mailto="", **_):
+        return [
+            PaperRecord(
+                paper_id="openalex:1",
+                source="openalex",
+                title="t",
+                abstract="a",
+                published="d",
+                url="u1",
+            )
+        ]
+
+    monkeypatch.setitem(kafka_producer.SOURCES, "arxiv", dead_source)
+    monkeypatch.setitem(kafka_producer.SOURCES, "openalex", live_source)
+    settings.ingestion.max_records = 10
+    records = kafka_producer.fetch_all(["arxiv", "openalex"], "q", settings)
+    assert [r.paper_id for r in records] == ["openalex:1"]
+
+
+def test_fetch_all_dedupes_across_sources(monkeypatch: pytest.MonkeyPatch, settings: Settings):
+    """Same DOI surfaced by two adapters must appear once."""
+    from src.ingestion import kafka_producer
+
+    def src_a(query, max_records=100, mailto="", **_):
+        return [
+            PaperRecord(
+                paper_id="arxiv:1",
+                source="arxiv",
+                title="T",
+                abstract="a",
+                published="d",
+                url="https://doi.org/10.1/same",
+            )
+        ]
+
+    def src_b(query, max_records=100, mailto="", **_):
+        return [
+            PaperRecord(
+                paper_id="pubmed:9",
+                source="pubmed",
+                title="T copy",
+                abstract="a",
+                published="d",
+                url="https://doi.org/10.1/same/",
+            ),
+            PaperRecord(
+                paper_id="pubmed:10",
+                source="pubmed",
+                title="Other",
+                abstract="a",
+                published="d",
+                url="u-other",
+            ),
+        ]
+
+    monkeypatch.setitem(kafka_producer.SOURCES, "arxiv", src_a)
+    monkeypatch.setitem(kafka_producer.SOURCES, "pubmed", src_b)
+    settings.ingestion.max_records = 10
+    records = kafka_producer.fetch_all(["arxiv", "pubmed"], "q", settings)
+    assert sorted(r.paper_id for r in records) == ["arxiv:1", "pubmed:10"]
+
+
+def test_fetch_all_resume_skips_seen_ids(monkeypatch: pytest.MonkeyPatch, settings: Settings):
+    from src.ingestion import kafka_producer
+
+    def fake_arxiv(query, max_records=100, mailto="", **_):
+        return [
+            PaperRecord(
+                paper_id=f"arxiv:{i}",
+                source="arxiv",
+                title="t",
+                abstract="a",
+                published="d",
+                url=f"u{i}",
+            )
+            for i in range(4)
+        ]
+
+    monkeypatch.setitem(kafka_producer.SOURCES, "arxiv", fake_arxiv)
+    settings.ingestion.max_records = 10
+    records = kafka_producer.fetch_all(["arxiv"], "q", settings, resume_seen={"arxiv:0", "arxiv:2"})
+    assert [r.paper_id for r in records] == ["arxiv:1", "arxiv:3"]
+
+
+def test_spool_seen_ids_tolerates_torn_line(tmp_path: Path):
+    from src.ingestion.kafka_producer import _spool_seen_ids
+
+    spool = tmp_path / "raw_papers.jsonl"
+    spool.write_text(
+        '{"paper_id": "x:1"}\n{"paper_id": "x:2"}\n{"paper_id": "x:3"',
+        encoding="utf-8",
+    )
+    seen = _spool_seen_ids(spool)
+    assert seen == {"x:1", "x:2"}  # torn last line ignored
+    assert _spool_seen_ids(tmp_path / "missing.jsonl") == set()
+
+
 # --------------------------------------------------------------------------- #
 # Spool fallback (Kafka-less pipeline)
 # --------------------------------------------------------------------------- #

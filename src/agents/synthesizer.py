@@ -82,6 +82,7 @@ class SynthesizerAgent:
             "causal_chain": [str(step) for step in data.get("causal_chain", [])],
             "cited_entities": [str(name) for name in data.get("cited_entities", [])][:10],
             "status": "refining",
+            "bridge_rationale": self._bridge_rationale(focus),
             "history": [
                 {
                     "agent": "synthesizer",
@@ -92,6 +93,28 @@ class SynthesizerAgent:
                     "addressing_critique": bool(state.get("critique")),
                 }
             ],
+        }
+
+    @staticmethod
+    def _bridge_rationale(focus: BridgeCandidate | None) -> dict:
+        """Structural-hole justification for the chosen focus pair (report section)."""
+        if focus is None:
+            return {
+                "focus_pair": None,
+                "shared_intermediates": 0,
+                "rationale": (
+                    "No structural hole available; synthesis driven by vector evidence only."
+                ),
+            }
+        intermediates = ", ".join(focus.intermediates[:4]) or "none"
+        return {
+            "focus_pair": focus.format(),
+            "shared_intermediates": focus.shared_intermediates,
+            "rationale": (
+                f"{focus.entity_a} ({focus.domain_a}) and {focus.entity_b} ({focus.domain_b}) "
+                f"share {focus.shared_intermediates} intermediate(s) ({intermediates}) yet have "
+                "no direct relation in the literature — a structural hole worth bridging."
+            ),
         }
 
     def _pick_focus(

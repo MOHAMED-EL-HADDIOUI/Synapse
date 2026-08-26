@@ -134,10 +134,14 @@ def _trace_row(entry: dict) -> str:
         detail = (
             f"draft '{entry.get('title', '')}' ({entry.get('evidence_count', 0)} evidence chunks)"
         )
+        if entry.get("bridge"):
+            detail += f", focus {entry['bridge'].splitlines()[0].lstrip('- ')}"
         if entry.get("addressing_critique"):
             detail += ", revising after critique"
     else:
         detail = f"score {entry.get('score', 0):.1f} ({entry.get('verdict', '?')})"
+        if entry.get("critique_excerpt"):
+            detail += f" — {entry['critique_excerpt']}"
     return f"| {entry.get('iteration', '?')} | {entry['agent']} | {detail} |"
 
 
@@ -182,10 +186,22 @@ def _hypothesis_block(final_state: AgentState) -> list[str]:
     ]
 
 
+def _evidence_block(final_state: AgentState) -> list[str]:
+    """Cited evidence chunks backing the hypothesis (paper id/title + snippet)."""
+    evidence = final_state.get("evidence") or []
+    if not evidence:
+        return ["(no evidence retrieved)"]
+    return [f"- {line}" for line in evidence]
+
+
 def format_report(final_state: AgentState, elapsed_seconds: float) -> str:
     lines = _header_block(final_state, elapsed_seconds)
     lines += [""] + _hypothesis_block(final_state)
     lines += [
+        "",
+        "### Supporting evidence",
+        "",
+        *_evidence_block(final_state),
         "",
         "### Skeptic critique (final)",
         "",
@@ -196,6 +212,9 @@ def format_report(final_state: AgentState, elapsed_seconds: float) -> str:
     lines += _contradiction_bullets(final_state.get("contradictions") or [])
     lines += ["", "### Structural-hole bridges considered"]
     lines += _bridge_section_lines(final_state.get("bridge_candidates") or [])
+    lines += ["", "### Bridge rationale", ""]
+    rationale = final_state.get("bridge_rationale") or {}
+    lines.append(str(rationale.get("rationale") or "-"))
     lines += ["", "### Agent trace", ""]
     lines += _trace_table(final_state.get("history", []))
     return "\n".join(lines)
@@ -221,6 +240,8 @@ def format_report_json(final_state: AgentState, elapsed_seconds: float) -> str:
         "critique": _state_value(final_state, "critique", ""),
         "contradictions": list(_state_value(final_state, "contradictions", [])),
         "bridge_candidates": list(_state_value(final_state, "bridge_candidates", [])),
+        "bridge_rationale": _state_value(final_state, "bridge_rationale", {}),
+        "evidence": list(_state_value(final_state, "evidence", [])),
         "history": list(_state_value(final_state, "history", [])),
     }
     return json.dumps(payload, indent=2)

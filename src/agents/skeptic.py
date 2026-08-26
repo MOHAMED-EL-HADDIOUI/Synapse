@@ -76,6 +76,7 @@ class SkepticAgent:
     def _state_updates(
         self, data: dict, *, flags: list, score: float, verdict: str, iteration: int
     ) -> dict:
+        critique_text = str(data.get("critique", "")).strip()
         return {
             "review_score": score,
             "critique": self._compose_critique(data),
@@ -89,6 +90,9 @@ class SkepticAgent:
                     "verdict": verdict,
                     "flaw_count": len(data.get("flaws", [])),
                     "contradictions": len(flags),
+                    "critique_excerpt": (
+                        critique_text[:120] + "…" if len(critique_text) > 120 else critique_text
+                    ),
                 }
             ],
         }

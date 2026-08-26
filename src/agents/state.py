@@ -33,6 +33,9 @@ class AgentState(TypedDict, total=False):
     max_iterations: int
     status: str  # "refining" | "accepted" | "max_iterations_reached"
 
+    # synthesizer's structural-hole justification for the chosen focus pair
+    bridge_rationale: dict[str, Any]
+
     # full audit trail (appended, never overwritten)
     history: Annotated[list[dict[str, Any]], operator.add]
 
@@ -53,5 +56,6 @@ def initial_state(research_goal: str, max_iterations: int | None = None) -> Agen
         "iteration": 0,
         "max_iterations": int(max_iterations or 4),
         "status": "refining",
+        "bridge_rationale": {},
         "history": [],
     }

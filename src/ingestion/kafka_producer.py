@@ -98,13 +98,70 @@ def publish(
     return count, mode
 
 
+def _dedupe(records: list[PaperRecord]) -> list[PaperRecord]:
+    """Cross-source dedup by normalized DOI/URL, then per-source paper_id."""
+    seen: set[str] = set()
+    unique: list[PaperRecord] = []
+    for record in records:
+        keys = {
+            record.url.rstrip("/").lower().replace("https://doi.org/", "doi:"),
+            record.paper_id.lower(),
+        }
+        if keys & seen:
+            continue
+        seen |= keys
+        unique.append(record)
+    return unique
+
+
+def _pace(rate_limit_rps: float, elapsed: float) -> None:
+    """Sleep so a source call respects the configured politeness floor."""
+    min_pause = 1.0 / max(0.1, rate_limit_rps)
+    if elapsed < min_pause:
+        time.sleep(min_pause - elapsed)
+
+
+def _fetch_one_source(
+    name: str,
+    query: str,
+    *,
+    per_source: int,
+    settings: Settings,
+    domain: str,
+    resume_seen: set[str] | None,
+) -> list[PaperRecord]:
+    """Fetch one source with error isolation, domain stamping, resume skip, and pacing."""
+    started = time.monotonic()
+    try:
+        fetched = SOURCES[name](
+            query=query,
+            max_records=per_source,
+            mailto=settings.ingestion.mailto,
+        )
+    except Exception as exc:  # noqa: BLE001 - one dead source must not sink the batch
+        logger.warning("%s fetch failed (%s); continuing with remaining sources", name, exc)
+        return []
+    for record in fetched:
+        record.domain = domain
+    if resume_seen:
+        fetched = [r for r in fetched if r.paper_id not in resume_seen]
+    elapsed = time.monotonic() - started
+    _pace(settings.ingestion.rate_limit_rps, elapsed)
+    logger.info("%s: %d records in %.1fs", name, len(fetched), elapsed)
+    return fetched
+
+
 def fetch_all(
     sources: list[str],
     query: str,
     settings: Settings,
     domain: str = "other",
+    resume_seen: set[str] | None = None,
 ) -> list[PaperRecord]:
-    """Fetch from every requested source with polite rate limiting."""
+    """Fetch from every requested source with polite rate limiting and dedup.
+
+    ``resume_seen``: paper_ids already in the spool (from a prior run) are skipped.
+    """
     unknown = set(sources) - SOURCES.keys()
     if unknown:
         raise ValueError(
@@ -114,17 +171,17 @@ def fetch_all(
     per_source = max(1, settings.ingestion.max_records // len(sources))
     records: list[PaperRecord] = []
     for name in sources:
-        started = time.monotonic()
-        fetched = SOURCES[name](
-            query=query,
-            max_records=per_source,
-            mailto=settings.ingestion.mailto,
+        records.extend(
+            _fetch_one_source(
+                name,
+                query,
+                per_source=per_source,
+                settings=settings,
+                domain=domain,
+                resume_seen=resume_seen,
+            )
         )
-        for record in fetched:
-            record.domain = domain
-        records.extend(fetched)
-        logger.info("%s: %d records in %.1fs", name, len(fetched), time.monotonic() - started)
-    return records
+    return _dedupe(records)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -137,7 +194,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max", type=int, default=None, help="total records across sources")
     parser.add_argument("--config", default=None, help="path to settings.yaml")
     parser.add_argument("--spool", action="store_true", help="skip Kafka, write JSONL directly")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="skip records already present in the spool file from prior runs",
+    )
     return parser
+
+
+def _spool_seen_ids(spool_path: Path) -> set[str]:
+    """paper_ids already written to the spool (for --resume)."""
+    if not spool_path.is_file():
+        return set()
+    seen: set[str] = set()
+    with spool_path.open(encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                seen.add(str(json.loads(line).get("paper_id", "")))
+            except json.JSONDecodeError:  # torn last line after a crash
+                continue
+    return seen
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -146,7 +222,15 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings)
 
     total = settings.ingestion.max_records if args.max is None else args.max
-    records = fetch_all(args.sources.split(","), args.query, settings, domain=args.domain)[:total]
+    spool_path = Path(settings.kafka.spool_dir) / f"{settings.kafka.topic_raw}.jsonl"
+    resume_seen = _spool_seen_ids(spool_path) if args.resume else None
+    records = fetch_all(
+        args.sources.split(","),
+        args.query,
+        settings,
+        domain=args.domain,
+        resume_seen=resume_seen,
+    )[:total]
     if not records:
         print("no records fetched — check the query and network")
         return 1
